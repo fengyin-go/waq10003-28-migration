@@ -92,6 +92,10 @@ desktop.ini
 *.pid
 *.seed
 
+# ===== 发布演练产物（可由构建与脚本再生） =====
+/releases/
+/downloads/
+
 # BEGIN LOCAL BUILD EXCLUSIONS
 **/.git/**
 **/.hg/**

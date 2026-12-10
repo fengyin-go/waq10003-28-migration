@@ -5,7 +5,8 @@ export type EntryRow = {
   status: string
   pending: boolean
   abnormal: boolean
-  [field: string]: string | number | boolean
+  confirmedAt?: string
+  [field: string]: string | number | boolean | undefined
 }
 
 export type ModuleMeta = {

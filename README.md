@@ -7,6 +7,45 @@
 结果都持久化在浏览器 `localStorage` 里，刷新或重开浏览器都还在。dev server 已关掉自动打开页面，
 启动后按终端打印的地址手工打开。
 
+## 本机存档版本与升级/回退
+
+- 旧版（v1）：单键 `survey-station:entries`，按模块平铺 `模块键 -> EntryRow[]`，无格式标识。
+- 新版（v2）：单键 `survey-station:archive`，带 `format=survey-station-archive`、`version=2`、
+  `createdWith/lastWriter`、模块档 `modules`、平差确认台账 `ledger` 与回退交接 `handoff`。
+- 同源发布时，新版首次打开自动把旧档包装升级成 v2 信封（`src/data/archive.ts` 的
+  `migrateLegacyMap`），原模块、原编号、原状态、原版次全部保留；旧键不删除。
+- 回退交接（`src/data/local-store.ts` 的 `request/prepare/interrupt/completeHandoff`）：
+  - 兼容准备完成才把 v2 模块档投影回旧版平铺键，旧版从原书签即可接办，同时读到两版本已确认数据；
+  - 准备被中断时不投影旧档，业务仍由新版办理，同一次交接（同一 `handoff.id`）可随后接着办；
+  - 再升级时按「登记编号优先、内部 id 兜底」的身份合并旧版补记，已确认状态不回退、记录不重复，
+    同编号重复登记在服务层直接拒绝。
+- 写后定时落盘：点击处理只改内存档，序列化与 `localStorage` 写入交给首个定时任务，
+  应用通过 `window.__SURVEY_PERF_MARKS__` 暴露「按钮接受点击 → 首个定时任务运行」探针；
+  `pagehide` 前兜底同步落盘。
+- 想回到初始数据：清掉浏览器里 `survey-station:archive`（旧版为 `survey-station:entries`），
+  或调用 `resetModule(模块)`。
+
+## 发布演练（生产 Chromium）
+
+`scripts/` 是与应用隔离的 Node 工程（自带 `puppeteer-core`，驱动系统 Chromium）：
+
+```bash
+# 1) 固化并构建旧版（仅一次），再构建新版
+(cd frontend && npm ci && npm run build)
+# 旧版源码冻结在 legacy/frontend，构建产物在 releases/legacy（演练服务器按目录切换）
+
+# 2) 一条命令跑两个浏览器场景
+cd scripts && npm i && node run-e2e.mjs
+```
+
+- `scripts/server.mjs`：同源静态服务器，`POST /serve/legacy|/serve/new` 在两个构建间切换，
+  书签 URL（`/adjustment`、`/calibration` 等）保持不变。
+- `e2e/scenario1-release.mjs`：旧版登记确认 → 升级 → 原书签核对 → 平差确认与台账同步 →
+  回退请求/中断续办/接办 → 旧版补记 CAL-M28-R → 再升级四笔各一次均已确认 → CSV 导出。
+- `e2e/scenario2-performance.mjs`：视口 1280×800、CPU 降速 6 倍、禁用 HTTP 缓存、
+  预置 3600 条附注 320 汉字的水准标石，对三笔旧版平差待办各确认一次，
+  取三次「点击 → 首个定时任务」耗时中位值，上限 48ms，随后再走回退与再升级。
+
 ## 目录结构
 
 ```text

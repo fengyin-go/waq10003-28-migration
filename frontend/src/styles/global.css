@@ -253,3 +253,29 @@ h2 {
 }
 .status-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .legend-item { background: #eef2f7; border-radius: 999px; padding: 2px 10px; }
+.release-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #eef4ff;
+  border: 1px solid #b9d2ff;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.release-info { display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.release-info .warn { color: #b45309; font-weight: 600; }
+.ledger-panel {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.ledger-panel h3 { margin: 0 0 8px; font-size: 14px; }

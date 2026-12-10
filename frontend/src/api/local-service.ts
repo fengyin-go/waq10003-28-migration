@@ -1,6 +1,30 @@
 import { MODULE_BY_KEY } from '@/data/modules'
-import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
-import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
+import {
+  adjustmentLedger,
+  allRows,
+  archiveInfo,
+  clearPerfMarks,
+  completeHandoff,
+  flushNow,
+  handoffState,
+  interruptHandoff,
+  listRows,
+  perfMarksSnapshot,
+  prepareHandoff,
+  probeClick,
+  requestHandoff,
+  resetRows,
+  saveRows,
+} from '@/data/local-store'
+import { hasBusinessData, rowKey } from '@/data/archive'
+import type { HandoffState, LedgerEntry, RowIdentity } from '@/data/archive'
+import type {
+  ActionResult,
+  EntryRow,
+  ModuleMeta,
+  OverviewResult,
+  PageResult,
+} from '@/data/types'
 import { domainFor } from '@/domain'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
@@ -36,6 +60,16 @@ export function createEntry(key: string, values: Record<string, string>): Action
     return { ok: false, message: `缺少必填字段：${missing.join('、')}` }
   }
   const rows = listRows(key)
+  const candidate: RowIdentity = {
+    id: 0,
+    ...Object.fromEntries(meta.fields.map((field) => [field, values[field]?.trim() ?? ''])),
+  }
+  // 同一业务编号在同一模块只能出现一次，升级/回退合并也不会造出重复登记。
+  const duplicateKey = rowKey(candidate)
+  if (rows.some((row) => rowKey(row) === duplicateKey)) {
+    const code = String(candidate['登记编号'] ?? '').trim()
+    return { ok: false, message: `${meta.entity}编号 ${code} 已存在，不能重复登记` }
+  }
   const id = Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1
   const entry: EntryRow = {
     id,
@@ -50,6 +84,8 @@ export function createEntry(key: string, values: Record<string, string>): Action
 
 export function runAction(key: string, id: number, action: string): ActionResult {
   const meta = moduleMeta(key)
+  // 在任何状态判断之前打点：测量从按钮接受点击到首个定时任务运行的耗时。
+  probeClick(id, action)
   const target = domainFor(key).actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
@@ -72,6 +108,9 @@ export function runAction(key: string, id: number, action: string): ActionResult
     status: target,
     pending: target !== lastStatus && target !== '已确认',
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
+  }
+  if (target === '已确认') {
+    updated.confirmedAt = new Date().toISOString()
   }
   const next = [...rows]
   next[index] = updated
@@ -100,7 +139,7 @@ export function exportEntries(
   for (const row of filterRows(listRows(key), filters)) {
     lines.push([row.id, ...meta.fields.map((field) => row[field] ?? ''), row.status].map(csvCell).join(','))
   }
-  return { filename: `${meta.key}.csv`, content: `\uFEFF${lines.join('\n')}` }
+  return { filename: `${meta.key}.csv`, content: `﻿${lines.join('\n')}` }
 }
 
 export function downloadEntries(key: string, filters: Record<string, string> = {}): void {
@@ -150,4 +189,56 @@ export function getOverview() {
     completedAdjustments: adjustments.filter(a => a.status === '已确认').length,
     pendingDeliveries: datapacks.filter(d => d.pending).length,
   }
+}
+
+// ---- 平差台账：确认即同步，台账与平差模块同一份事实 ----
+
+export function getAdjustmentLedger(): LedgerEntry[] {
+  return adjustmentLedger()
+}
+
+export function flushArchive(): void {
+  flushNow()
+}
+
+// ---- 回退交接（兼容窗口） ----
+
+export function getArchiveInfo() {
+  return archiveInfo()
+}
+
+export function archiveHasBusinessData(): boolean {
+  return hasBusinessData(allRows())
+}
+
+export function getHandoffState(): HandoffState | undefined {
+  return handoffState()
+}
+
+export function requestRollback(): ActionResult & { handoff: HandoffState } {
+  const handoff = requestHandoff()
+  return { ok: true, message: '已发出回退请求：兼容准备完成前，业务仍由新版办理', handoff }
+}
+
+export function prepareRollback(): ActionResult & { handoff: HandoffState } {
+  const handoff = prepareHandoff()
+  return { ok: true, message: '存档兼容准备完成：旧版可从原书签接办', handoff }
+}
+
+export function interruptRollback(): ActionResult & { handoff: HandoffState } {
+  const handoff = interruptHandoff()
+  return { ok: true, message: '存档兼容准备已中断：继续由新版办理，交接可稍后接着办', handoff }
+}
+
+export function completeRollback(): ActionResult & { handoff: HandoffState } {
+  const handoff = completeHandoff()
+  return { ok: true, message: '回退完成：工作已交给旧版', handoff }
+}
+
+export function getPerfMarks() {
+  return perfMarksSnapshot()
+}
+
+export function resetPerfMarks(): void {
+  clearPerfMarks()
 }
